@@ -1,9 +1,99 @@
+# ==================================================
+# 공통 설정 (Common)
+# ==================================================
+
 server:
   port: 8080
 
 dev-host: https://hosting-not-yet
 
+cookie:
+  name: CAR_U_MUCH
+
 spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+        default_batch_fetch_size: 100
+
+  flyway:
+    enabled: true
+
+  mail:
+    #    host: smtp.naver.com
+    host: smtp.${HOST_ADDRESS}
+    port: 465
+    username: ${MAIL_ADDRESS}
+    password: ${MAIL_PASSWORD}
+    address: ${MAIL_ADDRESS}@${HOST_ADDRESS}
+    protocol: smtps
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+
+  cloud:
+    aws:
+      credentials:
+        accessKey: ${AWS_ACCESS_KEY}
+        secretKey: ${AWS_SECRET_KEY}
+      s3:
+        bucket: ${AWS_S3_BUCKET}
+      region:
+        static: ap-northeast-2
+      stack:
+        auto: false
+      cloudfront:
+        domainName: ${AWS_CLOUDFRONT_DOMAIN}
+
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: ${RABBITMQ_USERNAME}
+    password: ${RABBITMQ_PASSWORD}
+
+jwt:
+  access-secret-key: ${ACCESS_SECRET_KEY}
+  refresh-secret-key: ${REFRESH_SECRET_KEY}
+  verification-secret-key: ${VERIFICATION_SECRET_KEY}
+  access-token-valid-days: 3
+  refresh-token-valid-days: 30
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "prometheus,health,info,metrics"
+  endpoint:
+    health:
+      show-details: always
+
+---
+
+# ==================================================
+# 로컬 개발 환경 (Local)
+# ==================================================
+
+spring:
+  config:
+    activate:
+      on-profile: local
+
+  jpa:
+    show-sql: true
+
   docker:
     compose:
       start:
@@ -12,196 +102,40 @@ spring:
         - infrastructure/docker-compose-db.yml
         - infrastructure/docker-compose-ai.yml
         - infrastructure/docker-compose-monitoring.yml
-  datasource:
-    url: ${DB_URL}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
-  data:
-    redis:
-      host: localhost
-      port: 6379
-  jpa:
-    show-sql: true
-    hibernate:
-      ddl-auto: validate
-    properties:
-      hibernate:
-        format_sql: true
-        default_batch_fetch_size: 100
+
   flyway:
-    enabled: true
-  mail:
-    #    host: smtp.naver.com
-    host: smtp.${HOST_ADDRESS}
-    port: 465
-    username: ${MAIL_ADDRESS}
-    password: ${MAIL_PASSWORD}
-    address: ${MAIL_ADDRESS}@${HOST_ADDRESS}
-    protocol: smtps
-    properties:
-      mail.smtp.auth: true
-      mail.smtp.starttls.enable: true
-
-  cloud:
-    aws:
-      credentials:
-        accessKey: ${AWS_ACCESS_KEY}
-        secretKey: ${AWS_SECRET_KEY}
-      s3:
-        bucket: ${AWS_S3_BUCKET}
-      region:
-        static: ap-northeast-2
-      stack:
-        auto: false
-      cloudfront:
-        domainName: ${AWS_CLOUDFRONT_DOMAIN}
-
-  rabbitmq:
-    host: localhost
-    port: 5672
-    username: ${RABBITMQ_USERNAME}
-    password: ${RABBITMQ_PASSWORD}
-
-jwt:
-  access-secret-key: ${ACCESS_SECRET_KEY}
-  refresh-secret-key: ${REFRESH_SECRET_KEY}
-  verification-secret-key: ${VERIFICATION_SECRET_KEY}
-  access-token-valid-days: 3
-  refresh-token-valid-days: 30
-
-cookie:
-  name: CAR_U_MUCH
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: "prometheus,health,info,metrics"
-  endpoint:
-    health:
-      show-details: always
+    locations: classpath:db/migration,classpath:db/local
 
 ---
-server:
-  port: 8080
 
-dev-host: https://hosting-not-yet
+# ==================================================
+# 테스트 환경 (Test)
+# ==================================================
 
-spring:
-  config:
-    activate:
-      on-profile: dev
-  datasource:
-    url: ${DB_URL}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
-  data:
-    redis:
-      host: localhost
-      port: 6379
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    show-sql: true
-
-    properties:
-      hibernate:
-        format_sql: true
-        default_batch_fetch_size: 100
-  flyway:
-    enabled: true
-
-  mail:
-    #    host: smtp.naver.com
-    host: smtp.${HOST_ADDRESS}
-    port: 465
-    username: ${MAIL_ADDRESS}
-    password: ${MAIL_PASSWORD}
-    address: ${MAIL_ADDRESS}@${HOST_ADDRESS}
-    protocol: smtps
-    properties:
-      mail.smtp.auth: true
-      mail.smtp.starttls.enable: true
-
-  cloud:
-    aws:
-      credentials:
-        accessKey: ${AWS_ACCESS_KEY}
-        secretKey: ${AWS_SECRET_KEY}
-      s3:
-        bucket: ${AWS_S3_BUCKET}
-      region:
-        static: ap-northeast-2
-      stack:
-        auto: false
-      cloudfront:
-        domainName: ${AWS_CLOUDFRONT_DOMAIN}
-
-  rabbitmq:
-    host: localhost
-    port: 5672
-    username: ${RABBITMQ_USERNAME}
-    password: ${RABBITMQ_PASSWORD}
-
-jwt:
-  access-secret-key: ${ACCESS_SECRET_KEY}
-  refresh-secret-key: ${REFRESH_SECRET_KEY}
-  verification-secret-key: ${VERIFICATION_SECRET_KEY}
-  access-token-valid-days: 3
-  refresh-token-valid-days: 30
-
-cookie:
-  name: CAR_U_MUCH
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: "prometheus,health,info,metrics"
-  endpoint:
-    health:
-      show-details: always
-
----
 spring:
   config:
     activate:
       on-profile: test
+
   datasource:
     url: jdbc:h2:mem:testdb;MODE=MySQL;DATABASE_TO_LOWER=TRUE
     driver-class-name: org.h2.Driver
     username: sa
     password:
+
   h2:
     console:
       enabled: true
-  data:
-    redis:
-      host: localhost
-      port: 6379
+
   jpa:
     hibernate:
       ddl-auto: none
-    show-sql: true
-
-    properties:
-      hibernate:
-        format_sql: true
-        default_batch_fetch_size: 100
-  flyway:
-    enabled: true
 
   mail:
-    #    host: smtp.naver.com
     host: smtp.test.com
-    port: 465
     username: test
     password: test
     address: test@test.com
-    protocol: smtps
-    properties:
-      mail.smtp.auth: true
-      mail.smtp.starttls.enable: true
 
   cloud:
     aws:
@@ -210,16 +144,10 @@ spring:
         secretKey: secret
       s3:
         bucket: bucket
-      region:
-        static: ap-northeast-2
-      stack:
-        auto: false
       cloudfront:
         domainName: domainName
 
   rabbitmq:
-    host: localhost
-    port: 5672
     username: test
     password: test
     listener:
@@ -230,16 +158,3 @@ jwt:
   access-secret-key: accessabcdefghijklmnopqrstuvwxyz
   refresh-secret-key: refreshabcdefghijklmnopqrstuvwxyz
   verification-secret-key: verificationabcdefghijklmnopqrstu
-  access-token-valid-days: 3
-  refresh-token-valid-days: 30
-
-cookie:
-  name: CAR_U_MUCH
-
----
-spring:
-  config:
-    activate:
-      on-profile: local
-  flyway:
-    locations: classpath:db/migration,classpath:db/local

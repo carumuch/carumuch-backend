@@ -6,6 +6,8 @@ dev-host: https://hosting-not-yet
 spring:
   docker:
     compose:
+      start:
+        skip: never
       file:
         - infrastructure/docker-compose-db.yml
         - infrastructure/docker-compose-ai.yml

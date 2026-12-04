@@ -31,8 +31,6 @@ services:
   alloy:
     image: grafana/alloy:v1.22.0
     container_name: carumuch-alloy
-    environment:
-      ALLOY_LEGACY_POSITIONS_FILE: ${ALLOY_LEGACY_POSITIONS_FILE:-}
     volumes:
       - ../log:/var/log/app:ro
       - ./config.alloy:/etc/alloy/config.alloy:ro

@@ -8,7 +8,7 @@ local.file_match "app_logs" {
 discovery.relabel "active_app_logs" {
   targets = local.file_match.app_logs.targets
 
-  // 활성 리더가 롤링 전 파일을 끝까지 읽으므로 Logback의 보관 경로는 제외합니다.
+  // 보관 파일을 다시 읽으면 중복될 수 있습니다. Alloy 중지 중 롤링된 파일도 수집에서 제외합니다.
   rule {
     source_labels = ["__path__"]
     regex         = "^/var/log/app/server[.][0-9]{4}-[0-9]{2}-[0-9]{2}[.][0-9]+[.]log$"
@@ -17,9 +17,8 @@ discovery.relabel "active_app_logs" {
 }
 
 loki.source.file "app_logs" {
-  targets               = discovery.relabel.active_app_logs.output
-  legacy_positions_file = sys.env("ALLOY_LEGACY_POSITIONS_FILE")
-  forward_to            = [loki.write.local.receiver]
+  targets    = discovery.relabel.active_app_logs.output
+  forward_to = [loki.write.local.receiver]
 }
 
 loki.write "local" {

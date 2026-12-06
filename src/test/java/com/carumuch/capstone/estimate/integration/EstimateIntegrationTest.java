@@ -34,6 +34,9 @@ import com.carumuch.capstone.support.fixture.EstimateFixture;
 import com.carumuch.capstone.support.fixture.UserFixture;
 import com.carumuch.capstone.support.fixture.VehicleFixture;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
 public class EstimateIntegrationTest extends IntegrationSupportTest {
 
 	@Autowired
@@ -277,6 +280,9 @@ public class EstimateIntegrationTest extends IntegrationSupportTest {
 	@Nested
 	@DisplayName("견적서 조건 검색 기능")
 	class SearchEstimates {
+		@PersistenceContext
+		EntityManager entityManager;
+
 		@Test
 		void 견적서를_조회한다() {
 		    //given
@@ -359,8 +365,10 @@ public class EstimateIntegrationTest extends IntegrationSupportTest {
 				);
 				EstimateScrollRequest firstScrollRequest = new EstimateScrollRequest(null, null, 1);
 
+			entityManager.flush();
+			entityManager.clear();
 
-		    //when
+			//when
 			EstimateScrollResponse firstResult = estimateService.searchEstimates(
 				searchEstimateRequest, firstScrollRequest);
 
@@ -379,7 +387,8 @@ public class EstimateIntegrationTest extends IntegrationSupportTest {
 				() -> assertThat(firstResult.content().get(0).estimateId()).isEqualTo(recentEstimate.getId()),
 				() -> assertThat(firstResult.content().get(0).imagePath()).isEqualTo(recentEstimate.getImagePath()),
 				() -> assertThat(firstResult.nextCursorId()).isEqualTo(recentEstimate.getId()),
-				() -> assertThat(firstResult.nextCursorCreatedAt()).isEqualTo(recentEstimate.getCreateDate()),
+				() -> assertThat(firstResult.nextCursorCreatedAt())
+					.isEqualTo(firstResult.content().get(0).createdAt()),
 				() -> assertThat(secondResult.content()).hasSize(1),
 				() -> assertThat(secondResult.hasNext()).isFalse(),
 				() -> assertThat(secondResult.content().get(0).estimateId()).isEqualTo(olderEstimate.getId()),

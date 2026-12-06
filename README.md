@@ -60,7 +60,7 @@ AI 기반 차량 사고 분석 및 견적 입찰 서비스 카우머치 백엔�
 - Cache: Redis
 - Messaging: RabbitMQ
 - Documentation: Spring REST Docs, OpenAPI 3, Swagger UI
-- Infra/Monitoring: AWS S3, CloudFront, Docker, Prometheus, Grafana, Loki
+- Infra/Monitoring: AWS S3, CloudFront, Docker, Prometheus, Grafana, Loki, Grafana Alloy
 
 <br>
 

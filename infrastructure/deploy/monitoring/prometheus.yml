@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: "app-metrics"
+    metrics_path: "/actuator/prometheus"
+    file_sd_configs:
+      - files: ["/etc/prometheus/spring-targets.yml"]

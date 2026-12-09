@@ -7,6 +7,7 @@
     ===========
     -->
     <property name="TRACE_KEY" value="traceId"/>
+    <property name="LOG_DIRECTORY" value="${APP_LOG_DIR:-./log}"/>
 
     <property name="CONSOLE_LOG_PATTERN"
               value="%magenta([%X{${TRACE_KEY}:-no ${TRACE_KEY}}]) %yellow([%d{yyyy-MM-dd HH:mm:ss, ${logback.timezone:-Asia/Seoul}}]) %green(%thread) %highlight(%-5level) %boldWhite([%C.%M:%L]) %n : %msg%n"/>
@@ -20,12 +21,12 @@
     =====================
     -->
     <appender name="FILE_LOG_APPENDER" class="ch.qos.logback.core.rolling.RollingFileAppender">
-        <file>./log/server.log</file>
+        <file>${LOG_DIRECTORY}/server.log</file>
         <encoder>
             <pattern>${FILE_LOG_PATTERN}</pattern>
         </encoder>
         <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
-            <fileNamePattern>./log/server.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
+            <fileNamePattern>${LOG_DIRECTORY}/server.%d{yyyy-MM-dd}.%i.log</fileNamePattern>
             <maxFileSize>100MB</maxFileSize> <!--파일당 멕시멈-->
             <maxHistory>5</maxHistory> <!--5일치-->
             <totalSizeCap>500MB</totalSizeCap> <!--전체 파일 용량 제한 (가득차면 오래된 순 제거)-->
@@ -46,6 +47,12 @@
 
         <root level="INFO">
             <appender-ref ref="CONSOLE_LOG_APPENDER"/>
+        </root>
+    </springProfile>
+
+    <springProfile name="local &amp; !prod">
+        <root level="INFO">
+            <appender-ref ref="FILE_LOG_APPENDER"/>
         </root>
     </springProfile>
 

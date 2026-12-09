@@ -1,0 +1,11 @@
+name: carumuch-ai-worker
+
+services:
+  ai-worker:
+    image: ${AI_WORKER_IMAGE:-fprh13/carumuch-mock-ai:0.0.1}
+    restart: unless-stopped
+    environment:
+      SPRING_RABBITMQ_HOST: ${RABBITMQ_HOST:?Set RABBITMQ_HOST}
+      SPRING_RABBITMQ_PORT: "${RABBITMQ_PORT:-5672}"
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:?Set RABBITMQ_USERNAME}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}

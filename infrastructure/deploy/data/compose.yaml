@@ -1,19 +1,21 @@
+name: carumuch-data
+
 services:
   mysql:
     image: mysql:8.0.33
-    container_name: carumuch-mysql
+    restart: unless-stopped
     environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-carumuch}
-      MYSQL_USER: ${MYSQL_USER:-carumuch}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-carumuch}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-carumuch}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?Set MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
     ports:
-      - "127.0.0.1:3306:3306"
+      - "${DATA_PRIVATE_IP:?Set DATA_PRIVATE_IP}:3306:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -21,10 +23,10 @@ services:
 
   redis:
     image: redis:7-alpine
-    container_name: carumuch-redis
+    restart: unless-stopped
     command: redis-server --appendonly yes
     ports:
-      - "127.0.0.1:6379:6379"
+      - "${DATA_PRIVATE_IP:?Set DATA_PRIVATE_IP}:6379:6379"
     volumes:
       - redis-data:/data
     healthcheck:

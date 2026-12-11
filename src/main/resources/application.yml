@@ -99,9 +99,9 @@ spring:
       start:
         skip: never
       file:
-        - infrastructure/docker-compose-db.yml
-        - infrastructure/docker-compose-ai.yml
-        - infrastructure/docker-compose-monitoring.yml
+        - infrastructure/local/docker-compose-db.yml
+        - infrastructure/local/docker-compose-ai.yml
+        - infrastructure/local/docker-compose-monitoring.yml
 
   flyway:
     locations: classpath:db/migration,classpath:db/local

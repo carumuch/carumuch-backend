@@ -1,0 +1,46 @@
+name: carumuch-monitoring
+
+services:
+  grafana:
+    image: grafana/grafana:12.3
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
+    ports:
+      - "${MONITORING_PRIVATE_IP:?Set MONITORING_PRIVATE_IP}:3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    restart: unless-stopped
+    configs:
+      - source: spring-targets
+        target: /etc/prometheus/spring-targets.yml
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+  loki:
+    image: grafana/loki:3.5.8
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yml"]
+    ports:
+      - "${MONITORING_PRIVATE_IP:?Set MONITORING_PRIVATE_IP}:3100:3100"
+    volumes:
+      - ./loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+configs:
+  spring-targets:
+    content: |
+      - targets: ["${APP_METRICS_TARGET:?Set APP_METRICS_TARGET}"]
+
+volumes:
+  grafana-data:
+  prometheus-data:
+  loki-data:

@@ -1,0 +1,77 @@
+name: carumuch-app
+
+services:
+  app:
+    image: ${APP_IMAGE:?Set APP_IMAGE}
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DOCKER_COMPOSE_ENABLED: "false"
+      APP_LOG_DIR: /var/log/carumuch
+      DB_URL: ${DB_URL:?Set DB_URL}
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      SPRING_DATA_REDIS_HOST: ${REDIS_HOST:?Set REDIS_HOST}
+      SPRING_DATA_REDIS_PORT: "${REDIS_PORT:-6379}"
+      SPRING_RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:?Set RABBITMQ_USERNAME}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+      ACCESS_SECRET_KEY: ${ACCESS_SECRET_KEY:?Set ACCESS_SECRET_KEY}
+      REFRESH_SECRET_KEY: ${REFRESH_SECRET_KEY:?Set REFRESH_SECRET_KEY}
+      VERIFICATION_SECRET_KEY: ${VERIFICATION_SECRET_KEY:?Set VERIFICATION_SECRET_KEY}
+      MAIL_ADDRESS: ${MAIL_ADDRESS:?Set MAIL_ADDRESS}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:?Set MAIL_PASSWORD}
+      HOST_ADDRESS: ${HOST_ADDRESS:?Set HOST_ADDRESS}
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY:?Set AWS_ACCESS_KEY}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY:?Set AWS_SECRET_KEY}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET:?Set AWS_S3_BUCKET}
+      AWS_CLOUDFRONT_DOMAIN: ${AWS_CLOUDFRONT_DOMAIN:?Set AWS_CLOUDFRONT_DOMAIN}
+    volumes:
+      - app-logs:/var/log/carumuch
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:?Set RABBITMQ_USERNAME}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
+    ports:
+      - "${APP_PRIVATE_IP:?Set APP_PRIVATE_IP}:5672:5672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    environment:
+      LOKI_PUSH_URL: ${LOKI_PUSH_URL:?Set LOKI_PUSH_URL}
+    volumes:
+      - app-logs:/var/log/app:ro
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - alloy-data:/var/lib/alloy/data
+    command: ["run", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports:
+      - "${APP_HTTP_PORT:-80}:80"
+      - "${APP_PRIVATE_IP:?Set APP_PRIVATE_IP}:8080:8080"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+
+volumes:
+  app-logs:
+  rabbitmq-data:
+  alloy-data:

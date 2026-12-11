@@ -107,20 +107,22 @@ RABBITMQ_PASSWORD=
 
 <br>
 
-### 실행
-
-애플리케이션 실행:
+### 로컬 실행
 
 ```bash
-./gradlew bootRun
+./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
-`application.yml`에 등록된 Docker Compose 설정에 따라 DB(MySQL, Redis), RabbitMQ·AI Mock server, 모니터링 스택이 함께 자동 기동됩니다.
-
-컨테이너 중지:
+```bash
+docker compose -f infrastructure/local/docker-compose-db.yml \
+  -f infrastructure/local/docker-compose-ai.yml \
+  -f infrastructure/local/docker-compose-monitoring.yml up -d
+```
 
 ```bash
-docker compose -f infrastructure/docker-compose-db.yml -f infrastructure/docker-compose-ai.yml -f infrastructure/docker-compose-monitoring.yml stop
+docker compose -f infrastructure/local/docker-compose-db.yml \
+  -f infrastructure/local/docker-compose-ai.yml \
+  -f infrastructure/local/docker-compose-monitoring.yml stop
 ```
 
 <br>

@@ -1,0 +1,180 @@
+
+name: 애플리케이션 CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: carumuch-app-deployment
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: ${{ vars.DOCKERHUB_USERNAME }}/carumuch-backend
+
+jobs:
+  docker-build-and-push:
+    name: Docker 이미지 빌드 및 푸시
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: JDK 17 설정
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Gradle 설정
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Gradle 실행 권한 부여
+        run: chmod +x ./gradlew
+
+      - name: Spring Boot 빌드
+        run: ./gradlew clean bootJar
+
+      - name: Docker Hub 로그인
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Docker Buildx 설정
+        uses: docker/setup-buildx-action@v3
+
+      - name: Docker 이미지 빌드 및 푸시
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+  deploy:
+    name: EC2 애플리케이션 배포
+    needs: docker-build-and-push
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: EC2 원격 접속 및 애플리케이션 배포
+        uses: appleboy/ssh-action@v1
+
+        env:
+          # 애플리케이션 배포 설정
+          APP_IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          APP_DEPLOY_DIR: ${{ vars.APP_DEPLOY_DIR }}
+          APP_PRIVATE_IP: ${{ vars.APP_PRIVATE_IP }}
+          APP_HTTP_PORT: ${{ vars.APP_HTTP_PORT }}
+
+          # MySQL 설정
+          DB_URL: ${{ vars.DB_URL }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+
+          # Redis 설정
+          REDIS_HOST: ${{ vars.REDIS_HOST }}
+          REDIS_PORT: ${{ vars.REDIS_PORT }}
+
+          # RabbitMQ 설정
+          RABBITMQ_USERNAME: ${{ secrets.RABBITMQ_USERNAME }}
+          RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+
+          # JWT 설정
+          ACCESS_SECRET_KEY: ${{ secrets.ACCESS_SECRET_KEY }}
+          REFRESH_SECRET_KEY: ${{ secrets.REFRESH_SECRET_KEY }}
+          VERIFICATION_SECRET_KEY: ${{ secrets.VERIFICATION_SECRET_KEY }}
+
+          # 메일 설정
+          MAIL_ADDRESS: ${{ secrets.MAIL_ADDRESS }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          HOST_ADDRESS: ${{ vars.HOST_ADDRESS }}
+
+          # AWS 설정
+          AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY }}
+          AWS_SECRET_KEY: ${{ secrets.AWS_SECRET_KEY }}
+          AWS_S3_BUCKET: ${{ vars.AWS_S3_BUCKET }}
+          AWS_CLOUDFRONT_DOMAIN: ${{ vars.AWS_CLOUDFRONT_DOMAIN }}
+
+          # 모니터링 설정
+          LOKI_PUSH_URL: ${{ vars.LOKI_PUSH_URL }}
+
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu
+          key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
+
+          envs: >-
+            APP_IMAGE,
+            APP_DEPLOY_DIR,
+            APP_PRIVATE_IP,
+            APP_HTTP_PORT,
+            DB_URL,
+            DB_USERNAME,
+            DB_PASSWORD,
+            REDIS_HOST,
+            REDIS_PORT,
+            RABBITMQ_USERNAME,
+            RABBITMQ_PASSWORD,
+            ACCESS_SECRET_KEY,
+            REFRESH_SECRET_KEY,
+            VERIFICATION_SECRET_KEY,
+            MAIL_ADDRESS,
+            MAIL_PASSWORD,
+            HOST_ADDRESS,
+            AWS_ACCESS_KEY,
+            AWS_SECRET_KEY,
+            AWS_S3_BUCKET,
+            AWS_CLOUDFRONT_DOMAIN,
+            LOKI_PUSH_URL
+
+          script: |
+            set -eu
+
+            echo "EC2 원격 접속 완료"
+
+            cd "$APP_DEPLOY_DIR"
+
+            echo "Docker Compose 구성 검증"
+            docker compose config --quiet
+
+            echo "신규 애플리케이션 이미지 Pull"
+            docker compose pull app
+
+            echo "애플리케이션 컨테이너 갱신"
+            docker compose up -d --no-deps app
+
+            echo "Nginx 설정 리로드"
+            docker compose exec -T nginx nginx -s reload
+
+            echo "애플리케이션 정상 기동 여부 검증"
+
+            for i in $(seq 1 30); do
+              if curl -fsS --max-time 5 \
+                "http://${APP_PRIVATE_IP}:8080/actuator/prometheus" \
+                -o /dev/null; then
+
+                docker compose ps app
+                docker compose images app
+
+                echo "애플리케이션 배포 성공"
+                exit 0
+              fi
+
+              sleep 5
+            done
+
+            echo "애플리케이션 배포 검증 실패"
+            exit 1

@@ -11,6 +11,9 @@ services:
       - "${MONITORING_PRIVATE_IP:?Set MONITORING_PRIVATE_IP}:3000:3000"
     volumes:
       - grafana-data:/var/lib/grafana
+      - ../../grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ../../grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ../../grafana/dashboards:/etc/grafana/carumuch:ro
     depends_on:
       - prometheus
       - loki
@@ -21,6 +24,8 @@ services:
     configs:
       - source: spring-targets
         target: /etc/prometheus/spring-targets.yml
+      - source: rabbitmq-targets
+        target: /etc/prometheus/rabbitmq-targets.yml
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -36,6 +41,9 @@ services:
       - loki-data:/loki
 
 configs:
+  rabbitmq-targets:
+    content: |
+      - targets: ["${RABBITMQ_METRICS_TARGET:-disabled}"]
   spring-targets:
     content: |
       - targets: ["${APP_METRICS_TARGET:?Set APP_METRICS_TARGET}"]

@@ -6,3 +6,15 @@ scrape_configs:
     metrics_path: "/actuator/prometheus"
     file_sd_configs:
       - files: ["/etc/prometheus/spring-targets.yml"]
+
+  - job_name: "rabbitmq"
+    scrape_interval: 15s
+    metrics_path: /metrics/detailed
+    params:
+      family: [queue_coarse_metrics, queue_consumer_count]
+    file_sd_configs:
+      - files: ["/etc/prometheus/rabbitmq-targets.yml"]
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: disabled
+        action: drop

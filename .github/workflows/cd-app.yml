@@ -67,7 +67,71 @@ jobs:
     needs: docker-build-and-push
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+      id-token: write
+
     steps:
+      - name: Runner 공인 IPv4 확인
+        id: runner-ip
+        shell: bash
+        run: |
+          set -euo pipefail
+          ip=$(curl -4fsS --retry 2 --max-time 10 https://checkip.amazonaws.com)
+          python3 - "$ip" <<'PYTHON'
+          import ipaddress
+          import sys
+
+          ip = ipaddress.IPv4Address(sys.argv[1])
+          if not ip.is_global or ip.is_multicast:
+              sys.exit("Runner 공인 IPv4 검증 실패")
+          PYTHON
+          echo "cidr=$ip/32" >> "$GITHUB_OUTPUT"
+
+      - name: OIDC로 AWS 임시 자격 증명 발급
+        id: aws
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: carumuch-cd-${{ github.run_id }}-${{ github.run_attempt }}
+          output-credentials: true
+          output-env-credentials: false
+
+      - name: CD 보안 그룹에 Runner SSH 접근 허용
+        id: ingress
+        env: &cd-aws-env
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          SECURITY_GROUP_ID: ${{ vars.EC2_CD_SECURITY_GROUP_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rule_id=$(aws ec2 authorize-security-group-ingress \
+            --group-id "$SECURITY_GROUP_ID" \
+            --protocol tcp --port 22 --cidr "${{ steps.runner-ip.outputs.cidr }}" \
+            --query 'SecurityGroupRules[0].SecurityGroupRuleId' --output text)
+          if [[ ! "$rule_id" =~ ^sgr-[0-9a-f]+$ ]]; then
+            echo "::error::생성된 SSH 규칙 ID를 확인할 수 없습니다. CD 보안 그룹을 점검하세요."
+            exit 1
+          fi
+          echo "rule_id=$rule_id" >> "$GITHUB_OUTPUT"
+
+      - name: SSH 포트 연결 대기
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          for attempt in {1..12}; do
+            if nc -4 -z -w 5 "$EC2_HOST" 22; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::EC2 SSH 포트 연결 대기 시간 초과"
+          exit 1
+
       - name: EC2 원격 접속 및 애플리케이션 배포
         uses: appleboy/ssh-action@v1
 
@@ -178,3 +242,18 @@ jobs:
 
             echo "애플리케이션 배포 검증 실패"
             exit 1
+
+      - name: 이번 배포의 SSH 허용 규칙 삭제
+        if: always() && steps.ingress.outputs.rule_id != ''
+        env: *cd-aws-env
+        shell: bash
+        run: |
+          set -euo pipefail
+          rule_id="${{ steps.ingress.outputs.rule_id }}"
+          if ! revoked=$(aws ec2 revoke-security-group-ingress \
+            --group-id "$SECURITY_GROUP_ID" \
+            --security-group-rule-ids "$rule_id" \
+            --query 'Return' --output text) || [[ "$revoked" != "True" ]]; then
+            echo "::error::SSH 규칙 삭제 실패 ($SECURITY_GROUP_ID / $rule_id). 수동으로 확인하세요."
+            exit 1
+          fi

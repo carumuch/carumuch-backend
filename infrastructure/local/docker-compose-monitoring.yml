@@ -7,6 +7,9 @@ services:
     container_name: carumuch-grafana
     volumes:
       - grafana-data:/var/lib/grafana
+      - ../grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ../grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ../grafana/dashboards:/etc/grafana/carumuch:ro
     ports:
       - "3000:3000"
     depends_on:

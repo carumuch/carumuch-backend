@@ -41,6 +41,7 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
     ports:
       - "${APP_PRIVATE_IP:?Set APP_PRIVATE_IP}:5672:5672"
+      - "${APP_PRIVATE_IP:?Set APP_PRIVATE_IP}:15692:15692"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:

@@ -1,0 +1,259 @@
+
+name: 애플리케이션 CD
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: carumuch-app-deployment
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: ${{ vars.DOCKERHUB_USERNAME }}/carumuch-backend
+
+jobs:
+  docker-build-and-push:
+    name: Docker 이미지 빌드 및 푸시
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: JDK 17 설정
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+
+      - name: Gradle 설정
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Gradle 실행 권한 부여
+        run: chmod +x ./gradlew
+
+      - name: Spring Boot 빌드
+        run: ./gradlew clean bootJar
+
+      - name: Docker Hub 로그인
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Docker Buildx 설정
+        uses: docker/setup-buildx-action@v3
+
+      - name: Docker 이미지 빌드 및 푸시
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+  deploy:
+    name: EC2 애플리케이션 배포
+    needs: docker-build-and-push
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Runner 공인 IPv4 확인
+        id: runner-ip
+        shell: bash
+        run: |
+          set -euo pipefail
+          ip=$(curl -4fsS --retry 2 --max-time 10 https://checkip.amazonaws.com)
+          python3 - "$ip" <<'PYTHON'
+          import ipaddress
+          import sys
+
+          ip = ipaddress.IPv4Address(sys.argv[1])
+          if not ip.is_global or ip.is_multicast:
+              sys.exit("Runner 공인 IPv4 검증 실패")
+          PYTHON
+          echo "cidr=$ip/32" >> "$GITHUB_OUTPUT"
+
+      - name: OIDC로 AWS 임시 자격 증명 발급
+        id: aws
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: carumuch-cd-${{ github.run_id }}-${{ github.run_attempt }}
+          output-credentials: true
+          output-env-credentials: false
+
+      - name: CD 보안 그룹에 Runner SSH 접근 허용
+        id: ingress
+        env: &cd-aws-env
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          SECURITY_GROUP_ID: ${{ vars.EC2_CD_SECURITY_GROUP_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rule_id=$(aws ec2 authorize-security-group-ingress \
+            --group-id "$SECURITY_GROUP_ID" \
+            --protocol tcp --port 22 --cidr "${{ steps.runner-ip.outputs.cidr }}" \
+            --query 'SecurityGroupRules[0].SecurityGroupRuleId' --output text)
+          if [[ ! "$rule_id" =~ ^sgr-[0-9a-f]+$ ]]; then
+            echo "::error::생성된 SSH 규칙 ID를 확인할 수 없습니다. CD 보안 그룹을 점검하세요."
+            exit 1
+          fi
+          echo "rule_id=$rule_id" >> "$GITHUB_OUTPUT"
+
+      - name: SSH 포트 연결 대기
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          for attempt in {1..12}; do
+            if nc -4 -z -w 5 "$EC2_HOST" 22; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::EC2 SSH 포트 연결 대기 시간 초과"
+          exit 1
+
+      - name: EC2 원격 접속 및 애플리케이션 배포
+        uses: appleboy/ssh-action@v1
+
+        env:
+          # 애플리케이션 배포 설정
+          APP_IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          APP_DEPLOY_DIR: ${{ vars.APP_DEPLOY_DIR }}
+          APP_PRIVATE_IP: ${{ vars.APP_PRIVATE_IP }}
+          APP_HTTP_PORT: ${{ vars.APP_HTTP_PORT }}
+
+          # MySQL 설정
+          DB_URL: ${{ vars.DB_URL }}
+          DB_USERNAME: ${{ secrets.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+
+          # Redis 설정
+          REDIS_HOST: ${{ vars.REDIS_HOST }}
+          REDIS_PORT: ${{ vars.REDIS_PORT }}
+
+          # RabbitMQ 설정
+          RABBITMQ_USERNAME: ${{ secrets.RABBITMQ_USERNAME }}
+          RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+
+          # JWT 설정
+          ACCESS_SECRET_KEY: ${{ secrets.ACCESS_SECRET_KEY }}
+          REFRESH_SECRET_KEY: ${{ secrets.REFRESH_SECRET_KEY }}
+          VERIFICATION_SECRET_KEY: ${{ secrets.VERIFICATION_SECRET_KEY }}
+
+          # 메일 설정
+          MAIL_ADDRESS: ${{ secrets.MAIL_ADDRESS }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          HOST_ADDRESS: ${{ vars.HOST_ADDRESS }}
+
+          # AWS 설정
+          AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY }}
+          AWS_SECRET_KEY: ${{ secrets.AWS_SECRET_KEY }}
+          AWS_S3_BUCKET: ${{ vars.AWS_S3_BUCKET }}
+          AWS_CLOUDFRONT_DOMAIN: ${{ vars.AWS_CLOUDFRONT_DOMAIN }}
+
+          # 모니터링 설정
+          LOKI_PUSH_URL: ${{ vars.LOKI_PUSH_URL }}
+
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu
+          key: ${{ secrets.EC2_SSH_KEY }}
+          fingerprint: ${{ secrets.EC2_HOST_FINGERPRINT }}
+
+          envs: >-
+            APP_IMAGE,
+            APP_DEPLOY_DIR,
+            APP_PRIVATE_IP,
+            APP_HTTP_PORT,
+            DB_URL,
+            DB_USERNAME,
+            DB_PASSWORD,
+            REDIS_HOST,
+            REDIS_PORT,
+            RABBITMQ_USERNAME,
+            RABBITMQ_PASSWORD,
+            ACCESS_SECRET_KEY,
+            REFRESH_SECRET_KEY,
+            VERIFICATION_SECRET_KEY,
+            MAIL_ADDRESS,
+            MAIL_PASSWORD,
+            HOST_ADDRESS,
+            AWS_ACCESS_KEY,
+            AWS_SECRET_KEY,
+            AWS_S3_BUCKET,
+            AWS_CLOUDFRONT_DOMAIN,
+            LOKI_PUSH_URL
+
+          script: |
+            set -eu
+
+            echo "EC2 원격 접속 완료"
+
+            cd "$APP_DEPLOY_DIR"
+
+            echo "Docker Compose 구성 검증"
+            docker compose config --quiet
+
+            echo "신규 애플리케이션 이미지 Pull"
+            docker compose pull app
+
+            echo "애플리케이션 컨테이너 갱신"
+            docker compose up -d --no-deps app
+
+            echo "Nginx 설정 리로드"
+            docker compose exec -T nginx nginx -s reload
+
+            echo "애플리케이션 정상 기동 여부 검증"
+
+            for i in $(seq 1 30); do
+              if curl -fsS --max-time 5 \
+                "http://${APP_PRIVATE_IP}:8080/actuator/prometheus" \
+                -o /dev/null; then
+
+                docker compose ps app
+                docker compose images app
+
+                echo "애플리케이션 배포 성공"
+                exit 0
+              fi
+
+              sleep 5
+            done
+
+            echo "애플리케이션 배포 검증 실패"
+            exit 1
+
+      - name: 이번 배포의 SSH 허용 규칙 삭제
+        if: always() && steps.ingress.outputs.rule_id != ''
+        env: *cd-aws-env
+        shell: bash
+        run: |
+          set -euo pipefail
+          rule_id="${{ steps.ingress.outputs.rule_id }}"
+          if ! revoked=$(aws ec2 revoke-security-group-ingress \
+            --group-id "$SECURITY_GROUP_ID" \
+            --security-group-rule-ids "$rule_id" \
+            --query 'Return' --output text) || [[ "$revoked" != "True" ]]; then
+            echo "::error::SSH 규칙 삭제 실패 ($SECURITY_GROUP_ID / $rule_id). 수동으로 확인하세요."
+            exit 1
+          fi

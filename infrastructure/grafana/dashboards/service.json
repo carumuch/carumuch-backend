@@ -1,0 +1,1444 @@
+{
+  "uid": "carumuch-service",
+  "title": "Carumuch · 서비스 성능",
+  "schemaVersion": 41,
+  "version": 1,
+  "tags": [
+    "carumuch",
+    "k6"
+  ],
+  "timezone": "Asia/Seoul",
+  "refresh": "15s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "uri",
+        "label": "HTTP 경로",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "carumuch-prometheus"
+        },
+        "query": "label_values(http_server_requests_seconds_count{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\"}, uri)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "refresh": 2,
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      },
+      {
+        "name": "traceId",
+        "type": "textbox",
+        "label": "Trace ID",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "01   HTTP · 애플리케이션 요청  /  헬스체크 및 Actuator 제외",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 0
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "처리량",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum (rate(http_server_requests_seconds_count{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "RPS"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "서버 응답 시간",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * sum (rate(http_server_requests_seconds_sum{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval])) / sum (rate(http_server_requests_seconds_count{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "평균"
+        },
+        {
+          "refId": "B",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "P95"
+        },
+        {
+          "refId": "C",
+          "expr": "1000 * histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "P99"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "오류율 · 4xx + 5xx",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum (rate(http_server_requests_seconds_count{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\",status=~\"[45]..\"}[$__rate_interval])) or 0 * sum (rate(http_server_requests_seconds_count{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval]))) / sum (rate(http_server_requests_seconds_count{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "오류율"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "상태 코드별 요청 수 · 이동 구간 추정",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (increase(http_server_requests_seconds_count{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "API별 처리량",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (method, uri) (rate(http_server_requests_seconds_count{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{method}} {{uri}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "API별 평균 응답 시간",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * sum by (method, uri) (rate(http_server_requests_seconds_sum{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval])) / sum by (method, uri) (rate(http_server_requests_seconds_count{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{method}} {{uri}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "API별 P95",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * histogram_quantile(0.95, sum by (le, method, uri) (rate(http_server_requests_seconds_bucket{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{method}} {{uri}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "API별 P99",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * histogram_quantile(0.99, sum by (le, method, uri) (rate(http_server_requests_seconds_bucket{job=~\"app(-dev)?-metrics\",uri!~\"/actuator.*|/health\",uri=~\"${uri:regex}\"}[$__rate_interval])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{method}} {{uri}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "02   JVM · 프로세스와 메모리",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 25
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "JVM 프로세스 CPU",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 26
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_cpu_usage{job=~\"app(-dev)?-metrics\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Heap 메모리",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 26
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(jvm_memory_used_bytes{job=~\"app(-dev)?-metrics\",area=\"heap\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "사용"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(jvm_memory_committed_bytes{job=~\"app(-dev)?-metrics\",area=\"heap\"})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "커밋"
+        },
+        {
+          "refId": "C",
+          "expr": "sum(jvm_memory_max_bytes{job=~\"app(-dev)?-metrics\",area=\"heap\"} > 0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "최대"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "GC 정지 횟수 / 초",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 34
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (action) (rate(jvm_gc_pause_seconds_count{job=~\"app(-dev)?-metrics\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{action}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "GC 평균 정지 시간",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 34
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1000 * sum (rate(jvm_gc_pause_seconds_sum{job=~\"app(-dev)?-metrics\"}[$__rate_interval])) / sum (rate(jvm_gc_pause_seconds_count{job=~\"app(-dev)?-metrics\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "평균"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "스레드",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 34
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "jvm_threads_live_threads{job=~\"app(-dev)?-metrics\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "live"
+        },
+        {
+          "refId": "B",
+          "expr": "jvm_threads_daemon_threads{job=~\"app(-dev)?-metrics\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "daemon"
+        },
+        {
+          "refId": "C",
+          "expr": "jvm_threads_peak_threads{job=~\"app(-dev)?-metrics\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "peak"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "03   HikariCP · DB 연결 풀",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 42
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "커넥션 사용 현황",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 43
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hikaricp_connections_active{job=~\"app(-dev)?-metrics\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "active · {{pool}}"
+        },
+        {
+          "refId": "B",
+          "expr": "hikaricp_connections_idle{job=~\"app(-dev)?-metrics\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "idle · {{pool}}"
+        },
+        {
+          "refId": "C",
+          "expr": "hikaricp_connections_max{job=~\"app(-dev)?-metrics\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "max · {{pool}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "대기 중인 요청",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 43
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hikaricp_connections_pending{job=~\"app(-dev)?-metrics\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{pool}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "연결 획득 타임아웃 · 이동 구간",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 43
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (pool) (increase(hikaricp_connections_timeout_total{job=~\"app(-dev)?-metrics\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{pool}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "row",
+      "title": "04   RabbitMQ · 브로커 큐와 앱 클라이언트",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 51
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "큐 깊이 · Ready + Unacked",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 52
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rabbitmq_detailed_queue_messages{job=\"rabbitmq\",queue=~\"estimate[.](request|result)[.](q|dlq)\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{vhost}} · {{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "전달 대기 · Ready",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 52
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rabbitmq_detailed_queue_messages_ready{job=\"rabbitmq\",queue=~\"estimate[.](request|result)[.](q|dlq)\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{vhost}} · {{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "승인 대기 · Unacked",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 60
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rabbitmq_detailed_queue_messages_unacked{job=\"rabbitmq\",queue=~\"estimate[.](request|result)[.](q|dlq)\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{vhost}} · {{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "소비자 수",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 60
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rabbitmq_detailed_queue_consumers{job=\"rabbitmq\",queue=~\"estimate[.](request|result)[.](q|dlq)\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "{{vhost}} · {{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "row",
+      "title": "05   AI 견적 · 실패와 재처리",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 68
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "앱 전체 메시지 실패 · 이동 구간",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 69
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum (increase(rabbitmq_failed_to_publish_total{job=~\"app(-dev)?-metrics\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "발행 실패"
+        },
+        {
+          "refId": "B",
+          "expr": "sum (increase(rabbitmq_rejected_total{job=~\"app(-dev)?-metrics\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "거절"
+        },
+        {
+          "refId": "C",
+          "expr": "sum (increase(rabbitmq_requeued_total{job=~\"app(-dev)?-metrics\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "재큐잉"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "견적 DLQ 저장 실패 · 이동 구간",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 69
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "carumuch-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum (increase(estimate_dlq_save_fail_total{job=~\"app(-dev)?-metrics\"}[$__rate_interval]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "carumuch-prometheus"
+          },
+          "legendFormat": "저장 실패"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Redrive 실패와 GIVE-UP · 로그 건수 / 1분",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 69
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "carumuch-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({job=~\"app(-dev)?-logs\"} |= \"DLQ 메시지 재전송 실패:\" [1m]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "carumuch-loki"
+          },
+          "legendFormat": "재전송 실패",
+          "queryType": "range",
+          "maxLines": 300
+        },
+        {
+          "refId": "B",
+          "expr": "sum(count_over_time({job=~\"app(-dev)?-logs\"} |= \"DLQ Give Up 발생:\" [1m]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "carumuch-loki"
+          },
+          "legendFormat": "GIVE-UP",
+          "queryType": "range",
+          "maxLines": 300
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 9,
+            "lineWidth": 2,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 29,
+      "type": "row",
+      "title": "06   애플리케이션 로그 · 최근 300줄",
+      "gridPos": {
+        "w": 24,
+        "h": 1,
+        "x": 0,
+        "y": 77
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 30,
+      "type": "logs",
+      "title": "ERROR · 로그 레벨",
+      "gridPos": {
+        "w": 24,
+        "h": 10,
+        "x": 0,
+        "y": 78
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "carumuch-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{job=~\"app(-dev)?-logs\"} | decolorize |~ `^\\[[^]]+\\] \\[[^]]+\\] \\[[^]]+\\] ERROR `",
+          "datasource": {
+            "type": "loki",
+            "uid": "carumuch-loki"
+          },
+          "legendFormat": "ERROR",
+          "queryType": "range",
+          "maxLines": 300
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 31,
+      "type": "logs",
+      "title": "Trace ID 검색 · 상단 입력란에 UUID 입력",
+      "gridPos": {
+        "w": 24,
+        "h": 10,
+        "x": 0,
+        "y": 88
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "carumuch-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{job=~\"app(-dev)?-logs\"} |= \"[${traceId}]\" | decolorize",
+          "datasource": {
+            "type": "loki",
+            "uid": "carumuch-loki"
+          },
+          "legendFormat": "trace",
+          "queryType": "range",
+          "maxLines": 300
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 32,
+      "type": "logs",
+      "title": "전체 로그",
+      "gridPos": {
+        "w": 24,
+        "h": 10,
+        "x": 0,
+        "y": 98
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "carumuch-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{job=~\"app(-dev)?-logs\"} | decolorize",
+          "datasource": {
+            "type": "loki",
+            "uid": "carumuch-loki"
+          },
+          "legendFormat": "logs",
+          "queryType": "range",
+          "maxLines": 300
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    }
+  ]
+}
